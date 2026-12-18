@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>智學導航FocusList</title>
+  <!-- 引入 Google Fonts 字體 -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- 引入自訂樣式檔 -->
+  <link rel="stylesheet" href="css/style.css">
+  <!-- 引入 Vue 3 與 Chart.js CDN -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div id="app" class="app-container">
+    <!-- 左側可收合選單 (支援拖拉把手調整寬度與按鈕收合) -->
+    <aside class="sidebar" :class="{ collapsed: isSidebarCollapsed }" :style="{ width: isSidebarCollapsed ? '72px' : sidebarWidth + 'px' }">
+      <div class="sidebar-header">
+        <span class="logo-icon">🎯</span>
+        <span class="logo-text" v-show="!isSidebarCollapsed">FocusList AI</span>
+        <button class="toggle-btn" @click="toggleSidebar" title="展開/收合選單">
+          {{ isSidebarCollapsed ? '»' : '«' }}
+        </button>
+      </div>
+
+      <nav class="nav-menu">
+        <button 
+          v-for="tab in navTabs" 
+          :key="tab.id"
+          class="nav-item" 
+          :class="{ active: currentTab === tab.id }"
+          @click="switchTab(tab.id)">
+          <span class="nav-icon">{{ tab.icon }}</span>
+          <span class="nav-label" v-show="!isSidebarCollapsed">{{ tab.name }}</span>
+        </button>
+      </nav>
+
+      <!-- 側邊欄右側拖拉調整把手 -->
+      <div class="resizer" @mousedown="startResize" title="按住左右拖拉調整選單寬度"></div>
+    </aside>
+
+    <!-- 右側主內容區 -->
+    <main class="main-content">
+      <!-- 頂部狀態列 -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu-btn" @click="toggleSidebar">☰</button>
+          <h1>{{ currentTabTitle }}</h1>
+        </div>
+        <div class="topbar-right">
+          <span class="api-badge" :class="isBackendOnline ? 'online' : 'mock'">
+            {{ isBackendOnline ? '🟢 後端 API 已連線' : '🟡 離線預覽模式 (Mock JSON)' }}
+          </span>
+          <button class="refresh-btn" @click="fetchAllData">🔄 同步資料</button>
+        </div>
+      </header>
+
+      <!-- 視圖 1：任務清單 (含拖拉排序與 AI 目標拆解) -->
+      <section v-show="currentTab === 'tasks'" class="view-section">
+        <!-- AI 自然語言拆解任務區塊 (POST /api/ai/decompose-goal) -->
+        <div class="card ai-decompose-card">
+          <h3>✨ AI 目標拆解器</h3>
+          <p class="subtitle">輸入模糊的學習或專案目標，AI 將自動拆解為可執行的微任務。</p>
+          <div class="input-group">
+            <input 
+              type="text" 
+              v-model="goalInput" 
+              @keyup.enter="decomposeGoal"
+              placeholder="例如：這週五前要完成動態網頁設計期末專題的 JSON 串接與圖表..."
+            >
+            <button class="btn-primary" @click="decomposeGoal" :disabled="isDecomposing">
+              {{ isDecomposing ? 'AI 拆解中...' : '智能拆解' }}
+            </button>
+          </div>
+          <!-- AI 拆解結果預覽 -->
+          <div v-if="decomposedSubtasks.length > 0" class="subtask-preview">
+            <h4>建議子任務清單（點擊「加入任務」匯入）：</h4>
+            <div v-for="(sub, index) in decomposedSubtasks" :key="index" class="subtask-item">
+              <div>
+                <strong>{{ sub.task_name }}</strong>
+                <span class="tag">{{ sub.cognitive_difficulty }}</span>
+                <span class="time-est">⏱ {{ sub.estimated_minutes }} 分鐘</span>
+              </div>
+              <button class="btn-small" @click="adoptSubtask(sub, index)">+ 加入任務</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 任務清單列表 (GET /api/tasks) -->
+        <div class="task-board">
+          <div class="board-header">
+            <h3>📋 我的任務清單（支援上下拖拉排序）</h3>
+            <div class="filter-group">
+              <button v-for="st in ['all', 'pending', 'in_progress', 'completed', 'overdue']" 
+                      :key="st" 
+                      class="filter-chip"
+                      :class="{ active: statusFilter === st }"
+                      @click="statusFilter = st">
+                {{ statusLabelMap[st] }}
+              </button>
+            </div>
+          </div>
+
+          <div class="task-list">
+            <div 
+              v-for="(task, index) in filteredTasks" 
+              :key="task.task_id"
+              class="task-card"
+              :class="'status-' + task.status"
+              draggable="true"
+              @dragstart="onDragStart(index)"
+              @dragover.prevent
+              @drop="onDrop(index)"
+            >
+              <div class="drag-handle" title="拖拉調整順序">⋮⋮</div>
+              <div class="task-info">
+                <div class="task-title-row">
+                  <span class="difficulty-badge" :class="task.cognitive_difficulty">
+                    {{ difficultyMap[task.cognitive_difficulty] }}
+                  </span>
+                  <h4 :class="{ completed: task.status === 'completed' }">{{ task.task_name }}</h4>
+                </div>
+                <div class="task-meta">
+                  <span>📅 截止：{{ task.due_date }}</span>
+                  <span>⏱ 預估 {{ task.estimated_minutes }}m / 實際 {{ task.actual_minutes }}m</span>
+                  <span class="skill-tags">
+                    <span v-for="tag in task.skill_tags" :key="tag" class="skill-pill">#{{ tag }}</span>
+                  </span>
+                </div>
+              </div>
+              <div class="task-actions">
+                <select v-model="task.status" class="status-select">
+                  <option value="pending">待處理</option>
+                  <option value="in_progress">進行中</option>
+                  <option value="completed">已完成</option>
+                  <option value="overdue">已逾期</option>
+                </select>
+                <button class="btn-outline" @click="goToPomodoro(task)">🍅 專注</button>
+                <button class="btn-outline ai-btn" @click="goToSocratic(task)">🤖 求救</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 視圖 2：行事曆視圖 -->
+      <section v-show="currentTab === 'calendar'" class="view-section">
+        <div class="card">
+          <div class="calendar-header">
+            <h3>📅 任務排程行事曆 ({{ currentYearMonth }})</h3>
+            <p class="subtitle">自動同步任務清單的截止日期 (due_date) 與認知負荷狀態</p>
+          </div>
+          <div class="calendar-grid">
+            <div class="cal-day-name" v-for="d in ['日', '一', '二', '三', '四', '五', '六']" :key="d">{{ d }}</div>
+            <div 
+              v-for="day in calendarDays" 
+              :key="day.dateStr" 
+              class="cal-cell"
+              :class="{ 'other-month': !day.isCurrentMonth, 'today': day.isToday }"
+            >
+              <div class="cal-date-num">{{ day.dayNum }}</div>
+              <div class="cal-events">
+                <div 
+                  v-for="t in day.tasks" 
+                  :key="t.task_id" 
+                  class="cal-event-pill"
+                  :class="t.cognitive_difficulty"
+                  @click="goToPomodoro(t)"
+                  :title="t.task_name"
+                >
+                  {{ t.task_name }}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 視圖 3：番茄鐘專注室 -->
+      <section v-show="currentTab === 'pomodoro'" class="view-section">
+        <div class="card pomodoro-container">
+          <h3>🍅 深度專注室</h3>
+          <div class="active-task-banner" v-if="activePomodoroTask">
+            <span>目前鎖定任務：</span>
+            <strong>{{ activePomodoroTask.task_name }}</strong>
+            <span class="tag">{{ difficultyMap[activePomodoroTask.cognitive_difficulty] }}</span>
+          </div>
+          <div class="active-task-banner empty" v-else>
+            <span>尚未綁定特定任務（可從任務清單點擊「🍅 專注」帶入）</span>
+          </div>
+
+          <!-- 倒數計時器顯示 -->
+          <div class="timer-circle" :class="{ running: timerState.isRunning }">
+            <div class="timer-mode">{{ timerState.mode === 'work' ? '專注倒數中' : '短暫休息' }}</div>
+            <div class="timer-display">{{ formattedTime }}</div>
+            <div class="timer-sub">本次已累積專注：{{ sessionFocusMinutes }} 分鐘</div>
+          </div>
+
+          <!-- 控制按鈕 -->
+          <div class="timer-controls">
+            <button class="btn-primary btn-lg" @click="startTimer" :disabled="timerState.isRunning">▶ 開始專注</button>
+            <button class="btn-warning btn-lg" @click="pauseTimer" :disabled="!timerState.isRunning">⏸ 暫停</button>
+            <button class="btn-outline btn-lg" @click="resetTimer">↺ 重設</button>
+            <button class="btn-success btn-lg" @click="completePomodoroSession">✔ 完成並記錄時數</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 視圖 4：AI 蘇格拉底對話視窗 (POST /api/ai/socratic-help) -->
+      <section v-show="currentTab === 'ai_chat'" class="view-section">
+        <div class="card chat-container">
+          <div class="chat-header">
+            <h3>🤖 AI 蘇格拉底卡關引導員</h3>
+            <div class="task-selector">
+              <label>選擇目前卡關的任務：</label>
+              <select v-model="selectedChatTaskId">
+                <option v-for="t in tasks" :key="t.task_id" :value="t.task_id">
+                  [{{ t.task_id }}] {{ t.task_name }}
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <div class="chat-messages" ref="chatBox">
+            <div v-for="(msg, idx) in chatHistory" :key="idx" class="chat-bubble" :class="msg.role">
+              <div class="bubble-sender">{{ msg.role === 'user' ? '我' : 'AI 導師' }}</div>
+              <div class="bubble-text">{{ msg.text }}</div>
+              <!-- 若後端回傳 suggested_micro_task，顯示一鍵採納卡片 -->
+              <div v-if="msg.microTask" class="micro-task-card">
+                <div class="micro-title">💡 建議下一步微行動：</div>
+                <p>{{ msg.microTask }}</p>
+                <button class="btn-small" @click="addMicroTaskToList(msg.microTask)">+ 加入任務清單</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="chat-input-area">
+            <input 
+              type="text" 
+              v-model="userQuestion" 
+              @keyup.enter="sendSocraticHelp"
+              placeholder="描述你遇到的瓶頸，例如：不知道該如何下手設計資料庫關聯..."
+            >
+            <button class="btn-primary" @click="sendSocraticHelp" :disabled="isChatLoading">
+              {{ isChatLoading ? '思考中...' : '送出提問' }}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 視圖 5：SDG 永續學習數據圖表頁 (GET /api/analytics/dashboard) -->
+      <section v-show="currentTab === 'sdg'" class="view-section">
+        <!-- SDG 4 關鍵指標卡片 -->
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <span class="sdg-badge sdg4">SDG 4 優質教育</span>
+            <h4>本週累計專注時數</h4>
+            <div class="kpi-value">{{ dashboardData.weekly_focus_hours }} <small>小時</small></div>
+            <p class="kpi-desc">衡量自主學習投入與時間管理穩定度</p>
+          </div>
+          <div class="card kpi-card">
+            <span class="sdg-badge sdg4">SDG 4 優質教育</span>
+            <h4>任務準時完成率</h4>
+            <div class="kpi-value">{{ dashboardData.on_time_completion_rate }}<small>%</small></div>
+            <p class="kpi-desc">有效降低拖延與逾期比例</p>
+          </div>
+          <div class="card kpi-card">
+            <span class="sdg-badge sdg8">SDG 8 就業與經濟成長</span>
+            <h4>核心職能技能覆蓋數</h4>
+            <div class="kpi-value">{{ dashboardData.skill_radar.labels.length }} <small>項技能</small></div>
+            <p class="kpi-desc">對應實務開發與跨領域問題解決能力</p>
+          </div>
+        </div>
+
+        <!-- 圖表區 -->
+        <div class="charts-grid">
+          <div class="card chart-box">
+            <h3>📊 SDG 8 職能技能雷達圖 (Skill Radar)</h3>
+            <div class="canvas-wrapper">
+              <canvas id="skillRadarChart"></canvas>
+            </div>
+          </div>
+          <div class="card chart-box">
+            <h3>📈 SDG 4 任務狀態與認知負荷分佈</h3>
+            <div class="canvas-wrapper">
+              <canvas id="taskStatusChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 引入番茄鐘與主互動邏輯 -->
+  <script src="js/timer.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

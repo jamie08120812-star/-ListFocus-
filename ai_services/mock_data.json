@@ -1,0 +1,93 @@
+{
+  "tasks": [
+    {
+      "task_id": "T-101",
+      "task_name": "設計前後端分離 JSON API 規格書",
+      "cognitive_difficulty": "high",
+      "estimated_minutes": 60,
+      "actual_minutes": 45,
+      "due_date": "2026-12-12",
+      "status": "completed",
+      "skill_tags": ["系統分析", "RESTful API"]
+    },
+    {
+      "task_id": "T-102",
+      "task_name": "實作 Vue 前端串接與 Chart.js 雷達圖",
+      "cognitive_difficulty": "high",
+      "estimated_minutes": 90,
+      "actual_minutes": 30,
+      "due_date": "2026-12-15",
+      "status": "in_progress",
+      "skill_tags": ["Vue.js", "資料視覺化"]
+    },
+    {
+      "task_id": "T-103",
+      "task_name": "撰寫期末專題簡報與 SDG 4/8 效益分析",
+      "cognitive_difficulty": "medium",
+      "estimated_minutes": 50,
+      "actual_minutes": 0,
+      "due_date": "2026-12-18",
+      "status": "pending",
+      "skill_tags": ["SDG永續", "簡報表達"]
+    },
+    {
+      "task_id": "T-104",
+      "task_name": "修復資料庫關聯外鍵約束錯誤",
+      "cognitive_difficulty": "low",
+      "estimated_minutes": 30,
+      "actual_minutes": 0,
+      "due_date": "2026-12-09",
+      "status": "overdue",
+      "skill_tags": ["SQLite", "除錯"]
+    }
+  ],
+  "decompose_goal_sample": {
+    "user_goal": "這週五前要完成動態網頁設計期末專題的 JSON 串接與圖表",
+    "subtasks": [
+      {
+        "task_name": "確認 JSON API 欄位與前後端分工介面",
+        "cognitive_difficulty": "low",
+        "estimated_minutes": 30,
+        "skill_tags": ["API規格", "系統整合"]
+      },
+      {
+        "task_name": "實作 AI 拆解與卡關引導函式並測試回傳格式",
+        "cognitive_difficulty": "high",
+        "estimated_minutes": 60,
+        "skill_tags": ["Prompt設計", "除錯測試"]
+      },
+      {
+        "task_name": "繪製 SDG 4 與 SDG 8 圖表並驗證前端畫面",
+        "cognitive_difficulty": "medium",
+        "estimated_minutes": 45,
+        "skill_tags": ["Chart.js", "數據視覺化"]
+      }
+    ]
+  },
+  "socratic_help_sample": {
+    "task_id": "T-102",
+    "ai_reply": "你目前覺得卡住的地方，是不知道如何讓後端回傳的資料對應到前端欄位，還是圖表在切換分頁時沒有正確渲染？先挑一個最想先確認的問題試著回答看看。",
+    "suggested_micro_task": "先在 Console 印出單一筆 API 回傳資料，確認欄位名稱與型別是否一致（約 10 分鐘）。"
+  },
+  "analytics_dashboard": {
+    "weekly_focus_hours": 14.5,
+    "weekly_focus_history": [
+      { "week": "W1", "hours": 4.5 },
+      { "week": "W2", "hours": 6.0 },
+      { "week": "W3", "hours": 5.5 },
+      { "week": "W4", "hours": 8.0 }
+    ],
+    "on_time_completion_rate": 85,
+    "skill_radar": {
+      "labels": [
+        "系統分析",
+        "前端開發",
+        "API 串接",
+        "資料庫設計",
+        "問題拆解",
+        "時間管理"
+      ],
+      "scores": [82, 90, 88, 75, 85, 80]
+    }
+  }
+}
